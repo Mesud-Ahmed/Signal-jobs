@@ -149,6 +149,18 @@ export class TelegramApiClient {
     });
   }
 
+  async getFile(fileId: string): Promise<{ file_id: string; file_path?: string }> {
+    return this.call("getFile", { file_id: fileId });
+  }
+
+  async fetchFileResponse(fileId: string): Promise<Response | null> {
+    if (this.isMock) return null;
+    const fileInfo = await this.getFile(fileId);
+    if (!fileInfo.file_path) return null;
+    const fileUrl = `https://api.telegram.org/file/bot${this.botToken}/${fileInfo.file_path}`;
+    return fetch(fileUrl);
+  }
+
   escapeHtml(text: string | null | undefined): string {
     if (!text) return "";
     return text

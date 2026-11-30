@@ -19,7 +19,8 @@ import {
   Activity,
   UserCheck,
   Menu,
-  X
+  X,
+  CreditCard
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +84,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: "Jobs Manager", href: "/admin/jobs", icon: Briefcase },
     { label: "User Activity", href: "/admin/interactions", icon: Activity },
     { label: "Telegram Users", href: "/admin/users", icon: Users },
+    { label: "Subscriptions", href: "/admin/payments", icon: CreditCard },
     { label: "Broadcast", href: "/admin/broadcast", icon: Megaphone },
     { label: "Notifications", href: "/admin/notifications", icon: Send },
     { label: "Settings", href: "/admin/settings", icon: Settings },

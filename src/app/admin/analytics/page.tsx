@@ -266,18 +266,145 @@ export default async function AnalyticsPage() {
     }
   }
 
-  // Admin secondary metrics (loaded only if ADMIN)
-  let adminMetrics = null;
+  // Admin user, bot interaction & preference metrics (loaded only if ADMIN)
+  interface AdminUserAnalytics {
+    totalUsers: number;
+    newUsersToday: number;
+    newUsersThisWeek: number;
+    activeUsers: number;
+    blockedUsers: number;
+    completedOnboardingCount: number;
+    jobDetailsClicked: number;
+    viewAndApplyClicked: number;
+    jobsSaved: number;
+    notificationsSent: number;
+    topCategories: { label: string; count: number }[];
+    topExperiences: { label: string; count: number }[];
+    topLocations: { label: string; count: number }[];
+  }
+
+  let adminMetrics: AdminUserAnalytics | null = null;
   if (isAdmin) {
     try {
-      const [totalUsers, activeUsers, interactionsCount, notificationsSent] = await Promise.all([
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOfWeek = new Date(startOfToday);
+      startOfWeek.setDate(startOfToday.getDate() - startOfToday.getDay());
+
+      const [
+        totalUsers,
+        newUsersToday,
+        newUsersThisWeek,
+        activeUsers,
+        blockedUsers,
+        allPreferences,
+        interactionGroups,
+        notificationsSent,
+      ] = await Promise.all([
         db.user.count(),
-        db.user.count({ where: { isActive: true, notificationsPaused: false } }),
-        db.userJobInteraction.count(),
+        db.user.count({ where: { createdAt: { gte: startOfToday } } }),
+        db.user.count({ where: { createdAt: { gte: startOfWeek } } }),
+        db.user.count({ where: { isActive: true } }),
+        db.user.count({ where: { isActive: false } }),
+        db.userPreference.findMany({
+          select: { categories: true, experienceLevels: true, locations: true },
+        }),
+        db.userJobInteraction.groupBy({
+          by: ["action"],
+          _count: { action: true },
+        }),
         db.notification.count({ where: { status: "SENT" } }),
       ]);
-      adminMetrics = { totalUsers, activeUsers, interactionsCount, notificationsSent };
-    } catch {
+
+      const categoryCounts: Record<string, number> = {};
+      const experienceCounts: Record<string, number> = {};
+      const locationCounts: Record<string, number> = {};
+      let completedOnboardingCount = 0;
+
+      allPreferences.forEach((pref) => {
+        try {
+          const cats: string[] = JSON.parse(pref.categories || "[]");
+          const exps: string[] = JSON.parse(pref.experienceLevels || "[]");
+          const locs: string[] = JSON.parse(pref.locations || "[]");
+
+          const isCompletedOnboarding = cats.length > 0 && exps.length > 0;
+          if (isCompletedOnboarding) {
+            completedOnboardingCount++;
+          }
+
+          cats.forEach((rawCat: string) => {
+            const normalized = normalizeCategoryId(rawCat);
+            categoryCounts[normalized] = (categoryCounts[normalized] || 0) + 1;
+          });
+
+          exps.forEach((e: string) => {
+            experienceCounts[e] = (experienceCounts[e] || 0) + 1;
+          });
+
+          const isAnyLocation =
+            locs.length === 0 ||
+            locs.some((l) => {
+              const clean = String(l).toLowerCase().trim();
+              return clean === "any" || clean === "anywhere" || clean === "anywhere in ethiopia";
+            });
+
+          if (isAnyLocation) {
+            if (isCompletedOnboarding) {
+              locationCounts["Anywhere in Ethiopia"] = (locationCounts["Anywhere in Ethiopia"] || 0) + 1;
+            }
+          } else {
+            locs.forEach((l: string) => {
+              locationCounts[l] = (locationCounts[l] || 0) + 1;
+            });
+          }
+        } catch {
+          // Ignore parse errors for old malformed data
+        }
+      });
+
+      const topCategories = Object.entries(categoryCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([id, count]) => ({
+          label: formatTaxonomyItemLabel(id, true),
+          count,
+        }));
+
+      const topExperiences = Object.entries(experienceCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([id, count]) => ({
+          label: EXPERIENCE_LEVELS.find((e) => e.id === id)?.label || id,
+          count,
+        }));
+
+      const topLocations = Object.entries(locationCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([id, count]) => ({
+          label:
+            id === "Anywhere in Ethiopia"
+              ? "Anywhere in Ethiopia"
+              : ETHIOPIAN_LOCATIONS.find((l) => l.id === id)?.label || id,
+          count,
+        }));
+
+      const getInteractionCount = (action: string) =>
+        interactionGroups.find((g) => g.action === action)?._count.action || 0;
+
+      adminMetrics = {
+        totalUsers,
+        newUsersToday,
+        newUsersThisWeek,
+        activeUsers,
+        blockedUsers,
+        completedOnboardingCount,
+        jobDetailsClicked: getInteractionCount("JOB_VIEWED"),
+        viewAndApplyClicked: getInteractionCount("JOB_APPLIED"),
+        jobsSaved: getInteractionCount("JOB_SAVED"),
+        notificationsSent,
+        topCategories,
+        topExperiences,
+        topLocations,
+      };
+    } catch (err) {
+      console.warn("[Analytics] Admin user metrics error (handled):", err);
       adminMetrics = null;
     }
   }
@@ -303,7 +430,15 @@ export default async function AnalyticsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {isAdmin && adminMetrics && (
+            <a href="#user-analytics">
+              <Button variant="outline" size="sm" className="gap-2 border-sky-500/30 text-sky-400 hover:bg-sky-500/10">
+                <Users className="h-4 w-4" />
+                <span>Telegram Users &amp; Preferences ↓</span>
+              </Button>
+            </a>
+          )}
           <Link href="/admin/jobs/new">
             <Button variant="primary" size="sm" className="gap-2">
               <PlusCircle className="h-4 w-4" />
@@ -690,35 +825,126 @@ export default async function AnalyticsPage() {
         </CardContent>
       </Card>
 
-      {/* Admin-only Subscriber & Interaction Metrics */}
+      {/* Admin-only Telegram Users, Bot Interactions & User Preferences */}
       {isAdmin && adminMetrics && (
-        <Card className="border-slate-800 bg-slate-900/50">
-          <CardHeader className="pb-3 border-b border-slate-800">
-            <CardTitle className="text-sm font-semibold text-slate-300 flex items-center gap-2">
-              <Users className="h-4 w-4 text-sky-400" />
-              <span>Audience & Bot Delivery Highlights (Admin View Only)</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800">
-              <span className="text-[11px] text-slate-500 uppercase block">Telegram Users</span>
-              <span className="text-xl font-bold text-white">{adminMetrics.totalUsers.toLocaleString()}</span>
+        <div id="user-analytics" className="space-y-8 pt-6 border-t border-slate-800">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+              <Users className="h-5 w-5 text-sky-400" />
+              <span>Telegram Users &amp; Preferences Analytics</span>
+              <Badge variant="outline" className="text-xs border-slate-700 text-slate-400">
+                Admin Only
+              </Badge>
+            </h2>
+            <p className="text-sm text-slate-400 mt-1">
+              Monitor registered Telegram user growth, onboarding, bot engagement, and job preferences.
+            </p>
+          </div>
+
+          {/* Users Section */}
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold text-slate-200">👥 Users</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+              <MetricCard title="Total Users" value={adminMetrics.totalUsers.toLocaleString()} />
+              <MetricCard title="New Today" value={adminMetrics.newUsersToday.toLocaleString()} />
+              <MetricCard title="New This Week" value={adminMetrics.newUsersThisWeek.toLocaleString()} />
+              <MetricCard title="Active Users" value={adminMetrics.activeUsers.toLocaleString()} />
+              <MetricCard title="Onboarded Users" value={adminMetrics.completedOnboardingCount.toLocaleString()} />
+              <MetricCard title="Stopped/Blocked Bot" value={adminMetrics.blockedUsers.toLocaleString()} />
             </div>
-            <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800">
-              <span className="text-[11px] text-slate-500 uppercase block">Active Subscribers</span>
-              <span className="text-xl font-bold text-sky-400">{adminMetrics.activeUsers.toLocaleString()}</span>
+          </div>
+
+          {/* Bot Interactions Section */}
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold text-slate-200">🤖 Bot Interactions</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <MetricCard title="Onboarding Completed" value={adminMetrics.completedOnboardingCount.toLocaleString()} />
+              <MetricCard title="View & Apply Clicked" value={adminMetrics.viewAndApplyClicked.toLocaleString()} />
+              <MetricCard title="Job Details Clicked" value={adminMetrics.jobDetailsClicked.toLocaleString()} />
+              <MetricCard title="Jobs Saved" value={adminMetrics.jobsSaved.toLocaleString()} />
+              <MetricCard title="Notifications Sent" value={adminMetrics.notificationsSent.toLocaleString()} />
             </div>
-            <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800">
-              <span className="text-[11px] text-slate-500 uppercase block">Alerts Dispatched</span>
-              <span className="text-xl font-bold text-emerald-400">{adminMetrics.notificationsSent.toLocaleString()}</span>
+          </div>
+
+          {/* Preferences Section */}
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold text-slate-200">🎯 User Preferences</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <Card className="border-slate-800 bg-slate-900/70">
+                <CardHeader className="pb-3 border-b border-slate-800/80">
+                  <CardTitle className="text-base text-white">Top Categories</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <ul className="space-y-2.5">
+                    {adminMetrics.topCategories.slice(0, 8).map((item, i) => (
+                      <li key={i} className="flex justify-between items-center text-sm">
+                        <span className="truncate mr-4 text-slate-400">{item.label}</span>
+                        <span className="font-semibold text-white">{item.count}</span>
+                      </li>
+                    ))}
+                    {adminMetrics.topCategories.length === 0 && (
+                      <li className="text-sm text-slate-500">No data yet</li>
+                    )}
+                  </ul>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-800 bg-slate-900/70">
+                <CardHeader className="pb-3 border-b border-slate-800/80">
+                  <CardTitle className="text-base text-white">Top Experience Levels</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <ul className="space-y-2.5">
+                    {adminMetrics.topExperiences.map((item, i) => (
+                      <li key={i} className="flex justify-between items-center text-sm">
+                        <span className="truncate mr-4 text-slate-400">{item.label}</span>
+                        <span className="font-semibold text-white">{item.count}</span>
+                      </li>
+                    ))}
+                    {adminMetrics.topExperiences.length === 0 && (
+                      <li className="text-sm text-slate-500">No data yet</li>
+                    )}
+                  </ul>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-800 bg-slate-900/70">
+                <CardHeader className="pb-3 border-b border-slate-800/80">
+                  <CardTitle className="text-base text-white">Top Locations</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <ul className="space-y-2.5">
+                    {adminMetrics.topLocations.slice(0, 8).map((item, i) => (
+                      <li key={i} className="flex justify-between items-center text-sm">
+                        <span className="truncate mr-4 text-slate-400">{item.label}</span>
+                        <span className="font-semibold text-white">{item.count}</span>
+                      </li>
+                    ))}
+                    {adminMetrics.topLocations.length === 0 && (
+                      <li className="text-sm text-slate-500">No data yet</li>
+                    )}
+                  </ul>
+                </CardContent>
+              </Card>
             </div>
-            <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800">
-              <span className="text-[11px] text-slate-500 uppercase block">Bot Interactions</span>
-              <span className="text-xl font-bold text-purple-400">{adminMetrics.interactionsCount.toLocaleString()}</span>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
     </div>
+  );
+}
+
+function MetricCard({ title, value }: { title: string; value: string | number }) {
+  return (
+    <Card className="border-slate-800 bg-slate-900/70">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-xs font-medium text-slate-400 uppercase tracking-wider">
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold text-white">{value}</div>
+      </CardContent>
+    </Card>
   );
 }

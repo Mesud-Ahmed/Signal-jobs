@@ -18,6 +18,8 @@ import { telegramClient, TelegramApiError } from "../telegram/client";
 import { MSG, KB } from "../telegram/messages";
 import { ParsedUserPreferences } from "@/lib/types";
 import { ensureHttps, normalizeExternalUrl } from "@/lib/utils";
+import { env } from "@/lib/env";
+import { subscriptionService } from "@/services/subscription/subscriptionService";
 
 const SEND_BATCH_SIZE = 100; // notifications per drain iteration
 const BASE_DELAY_MS = 50;    // ~20 msgs/sec — under Telegram's 30/sec global limit
@@ -122,8 +124,28 @@ export class NotificationDispatcher {
       if (batch.length === 0) break;
       cursor = batch[batch.length - 1].id;
 
+      const now = new Date();
+
       for (const user of batch) {
         if (!user.preference) continue;
+
+        // Subscription / 7-day trial gating
+        if (!subscriptionService.hasActiveAccess(user, now)) {
+          if (!user.expiryNoticeSentAt) {
+            const claim = await db.user.updateMany({
+              where: { id: user.id, expiryNoticeSentAt: null },
+              data: { expiryNoticeSentAt: now },
+            });
+            if (claim.count > 0) {
+              this.sendWithRetry({
+                chatId: user.telegramId,
+                text: MSG.subscriptionExpired(env.SUBSCRIPTION_PRICE_ETB),
+                replyMarkup: { inline_keyboard: KB.expiredNoticeActions() },
+              }).catch(() => null);
+            }
+          }
+          continue;
+        }
 
         const preferences: ParsedUserPreferences = {
           categories: this.safeParseArray(user.preference.categories),
@@ -240,13 +262,15 @@ export class NotificationDispatcher {
         try {
           const { user, job } = notification;
 
-          // Re-check: skip if user became inactive/paused between generation and sending
-          if (!user.isActive || user.notificationsPaused) {
+          // Re-check: skip if user became inactive/paused or subscription expired
+          if (!user.isActive || user.notificationsPaused || !subscriptionService.hasActiveAccess(user)) {
             await db.notification.update({
               where: { id: notification.id },
               data: {
                 status: "FAILED",
-                errorMessage: "User paused notifications or account inactive",
+                errorMessage: !subscriptionService.hasActiveAccess(user)
+                  ? "User trial or subscription expired"
+                  : "User paused notifications or account inactive",
               },
             });
             totalFailed++;
