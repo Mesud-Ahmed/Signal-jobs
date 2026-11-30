@@ -111,7 +111,7 @@ export default async function AnalyticsPage() {
     redirect("/admin/login");
   }
 
-  const isAdmin = session.role === "ADMIN";
+  const isAdmin = session.role !== "DATA_ENTRY";
 
   // Ethiopian Local Timezone (UTC+3)
   const timeZone = "Africa/Addis_Ababa";

@@ -11,7 +11,7 @@ export async function POST(
 ) {
   try {
     const session = await getAdminSession();
-    if (!session || session.role !== "ADMIN") {
+    if (!session || session.role === "DATA_ENTRY") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
