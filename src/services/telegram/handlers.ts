@@ -11,8 +11,6 @@ import { jobBrowseService, invalidateBrowseCache } from "./jobBrowseService";
 import { KB, MSG, formatCategoryLabels, formatExperienceLabel, formatLocationLabel } from "./messages";
 import { JOB_CATEGORIES, EXPERIENCE_LEVELS, ETHIOPIAN_LOCATIONS, getSubcategoriesForCategory } from "@/lib/constants";
 import { ensureHttps, normalizeExternalUrl } from "@/lib/utils";
-import { env } from "@/lib/env";
-import { subscriptionService } from "@/services/subscription/subscriptionService";
 
 type ChatId = string | number;
 
@@ -274,84 +272,6 @@ export async function handleNotifications(chatId: ChatId, from: TelegramFromUser
   }
 }
 
-// ── /subscribe ────────────────────────────────────────────────────────────────
-
-export async function handleSubscribe(chatId: ChatId, from: TelegramFromUser, messageId?: number) {
-  const user = await userService.upsertFromTelegram(from);
-  const statusInfo = subscriptionService.getSubscriptionStatus(user);
-
-  const pendingCount = await db.paymentSubmission.count({
-    where: { userId: user.id, status: "PENDING" },
-  });
-
-  const text = MSG.subscriptionDetails({
-    status: statusInfo.status,
-    expiresAt: statusInfo.expiresAt,
-    daysLeft: statusInfo.daysLeft,
-    hasPendingPayment: pendingCount > 0,
-    priceEtb: env.SUBSCRIPTION_PRICE_ETB,
-    telebirrNumber: env.TELEBIRR_ACCOUNT_NUMBER,
-    telebirrName: env.TELEBIRR_ACCOUNT_NAME,
-    cbeNumber: env.CBE_ACCOUNT_NUMBER,
-    cbeName: env.CBE_ACCOUNT_NAME,
-  });
-
-  const replyMarkup = { inline_keyboard: KB.subscribeMenu() };
-
-  if (messageId) {
-    await telegramClient.editMessageText({
-      chatId,
-      messageId,
-      text,
-      replyMarkup,
-    });
-  } else {
-    await telegramClient.sendMessage({
-      chatId,
-      text,
-      replyMarkup,
-    });
-  }
-}
-
-export async function handlePaymentScreenshot(
-  chatId: ChatId,
-  from: TelegramFromUser,
-  fileId: string,
-  caption?: string
-) {
-  const user = await userService.upsertFromTelegram(from);
-
-  const existingPending = await db.paymentSubmission.findFirst({
-    where: { userId: user.id, status: "PENDING" },
-  });
-
-  if (existingPending) {
-    await telegramClient.sendMessage({
-      chatId,
-      text: MSG.paymentAlreadyPending(),
-      replyMarkup: { inline_keyboard: KB.subscribeMenu() },
-    });
-    return;
-  }
-
-  await db.paymentSubmission.create({
-    data: {
-      userId: user.id,
-      telegramFileId: fileId,
-      amount: env.SUBSCRIPTION_PRICE_ETB,
-      caption: caption?.trim() || null,
-      status: "PENDING",
-    },
-  });
-
-  await telegramClient.sendMessage({
-    chatId,
-    text: MSG.paymentReceived(env.SUBSCRIPTION_PRICE_ETB),
-    replyMarkup: { inline_keyboard: KB.mainMenu() },
-  });
-}
-
 // ── /pause ────────────────────────────────────────────────────────────────────
 
 export async function handlePause(chatId: ChatId, from: TelegramFromUser, messageId?: number) {
@@ -453,10 +373,6 @@ export async function handleCallbackQuery(
   if (data === "cmd:notifications") {
     await telegramClient.answerCallbackQuery({ callbackQueryId });
     return handleNotifications(chatId, from, messageId);
-  }
-  if (data === "cmd:subscribe") {
-    await telegramClient.answerCallbackQuery({ callbackQueryId });
-    return handleSubscribe(chatId, from, messageId);
   }
   if (data === "cmd:pause") {
     await telegramClient.answerCallbackQuery({

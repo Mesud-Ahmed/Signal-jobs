@@ -4,7 +4,6 @@
  */
 
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
 
 export interface TelegramFromUser {
   id: number;
@@ -29,8 +28,6 @@ export class UserService {
    * Safe to call on every message — idempotent.
    */
   async upsertFromTelegram(from: TelegramFromUser) {
-    const trialEndsAt = new Date(Date.now() + env.FREE_TRIAL_DAYS * 24 * 60 * 60 * 1000);
-
     return db.user.upsert({
       where: { telegramId: String(from.id) },
       update: {
@@ -45,7 +42,6 @@ export class UserService {
         lastName: from.last_name ?? null,
         isActive: true,
         notificationsPaused: false,
-        trialEndsAt,
       },
       include: { preference: true },
     });

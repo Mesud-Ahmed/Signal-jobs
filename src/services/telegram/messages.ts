@@ -81,23 +81,7 @@ export const KB = {
         { text: "⚙️ Preferences", callback_data: "cmd:preferences" },
         { text: "🔔 Alerts", callback_data: "cmd:notifications" },
       ],
-      [
-        { text: "💳 Subscribe / Renew", callback_data: "cmd:subscribe" },
-        { text: "❓ Help", callback_data: "cmd:help" },
-      ],
-    ];
-  },
-
-  subscribeMenu(): InlineKeyboard {
-    return [
-      [{ text: "🏠 Main Menu", callback_data: "cmd:menu" }],
-    ];
-  },
-
-  expiredNoticeActions(): InlineKeyboard {
-    return [
-      [{ text: "💳 Subscribe / Renew", callback_data: "cmd:subscribe" }],
-      [{ text: "🔍 Browse Jobs", callback_data: "cmd:jobs" }],
+      [{ text: "❓ Help", callback_data: "cmd:help" }],
     ];
   },
 
@@ -488,107 +472,10 @@ export const MSG = {
       `/preferences — View & update your preferences\n` +
       `/saved — View your saved jobs\n` +
       `/notifications — Manage notification settings\n` +
-      `/subscribe — Check subscription status & renew\n` +
       `/pause — Pause job alerts temporarily\n` +
       `/resume — Resume job alerts\n` +
       `/help — Show this reference\n\n` +
       `<i>If you have any questions or suggestions, you can contact us  @signal_jobs_support .</i>`
-    );
-  },
-
-  subscriptionDetails(params: {
-    status: "PAID" | "TRIAL" | "EXPIRED";
-    expiresAt: Date | null;
-    daysLeft: number;
-    hasPendingPayment: boolean;
-    priceEtb: number;
-    telebirrNumber: string;
-    telebirrName: string;
-    cbeNumber: string;
-    cbeName: string;
-  }): string {
-    const dateStr = params.expiresAt
-      ? params.expiresAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-      : "";
-
-    let statusLine = "";
-    if (params.status === "PAID") {
-      statusLine = `🟢 <b>Active Subscription</b> — ${params.daysLeft} day${params.daysLeft === 1 ? "" : "s"} left (expires <b>${esc(dateStr)}</b>)`;
-    } else if (params.status === "TRIAL") {
-      statusLine = `🟡 <b>Free Trial Active</b> — ${params.daysLeft} day${params.daysLeft === 1 ? "" : "s"} left (ends <b>${esc(dateStr)}</b>)`;
-    } else {
-      statusLine = `🔴 <b>Expired</b> — Job alerts are currently paused`;
-    }
-
-    const pendingBlock = params.hasPendingPayment
-      ? `\n\n⏳ <b>Payment Under Review:</b> You already have a payment screenshot pending verification. We will notify you once approved.`
-      : "";
-
-    const telebirrText = params.telebirrNumber
-      ? `📱 <b>Telebirr:</b> <code>${esc(params.telebirrNumber)}</code>${params.telebirrName ? ` (${esc(params.telebirrName)})` : ""}`
-      : `📱 <b>Telebirr:</b> Contact @signal_jobs_support for number`;
-
-    const cbeText = params.cbeNumber
-      ? `🏦 <b>CBE:</b> <code>${esc(params.cbeNumber)}</code>${params.cbeName ? ` (${esc(params.cbeName)})` : ""}`
-      : `🏦 <b>CBE:</b> Contact @signal_jobs_support for account`;
-
-    return (
-      `💳 <b>Signal Jobs Subscription</b>\n\n` +
-      `<b>Status:</b> ${statusLine}${pendingBlock}\n\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `💰 <b>Monthly Plan:</b> ${params.priceEtb} ETB / 30 days\n\n` +
-      `<b>How to Pay / Renew:</b>\n` +
-      `1️⃣ Transfer <b>${params.priceEtb} ETB</b> to either account:\n` +
-      `   • ${telebirrText}\n` +
-      `   • ${cbeText}\n\n` +
-      `2️⃣ After transferring, simply <b>send your payment screenshot directly here in this chat</b> as a photo.\n\n` +
-      `<i>Our team will verify your receipt and activate/extend your 30-day access promptly.</i>`
-    );
-  },
-
-  subscriptionExpired(priceEtb: number): string {
-    return (
-      `⏸ <b>Your Signal Jobs Access Has Expired</b>\n\n` +
-      `Your free trial or monthly subscription has ended, so automated job alerts are currently paused.\n\n` +
-      `Subscribe for just <b>${priceEtb} ETB/month</b> to keep receiving instant personalized job alerts on Telegram.\n\n` +
-      `Tap <b>💳 Subscribe / Renew</b> below to view Telebirr & CBE payment instructions and upload your screenshot.`
-    );
-  },
-
-  paymentReceived(priceEtb: number): string {
-    return (
-      `✅ <b>Payment Screenshot Received!</b>\n\n` +
-      `Thank you! We received your <b>${priceEtb} ETB</b> payment receipt and queued it for admin verification.\n\n` +
-      `You will receive a confirmation message here as soon as your 30-day subscription is activated.`
-    );
-  },
-
-  paymentAlreadyPending(): string {
-    return (
-      `⏳ <b>Verification Already in Progress</b>\n\n` +
-      `You already have a payment screenshot waiting for review. Please hang tight — we will notify you here as soon as it is verified!`
-    );
-  },
-
-  paymentApproved(expiresAt: Date): string {
-    const dateStr = expiresAt.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-    return (
-      `🎉 <b>Subscription Activated!</b>\n\n` +
-      `Your payment has been verified and your Signal Jobs subscription is now active for 30 days (until <b>${esc(dateStr)}</b>).\n\n` +
-      `You will continue receiving instant matching job alerts! 🚀`
-    );
-  },
-
-  paymentRejected(reason?: string | null): string {
-    const reasonBlock = reason ? `\n\n<b>Reason:</b> ${esc(reason)}` : "";
-    return (
-      `❌ <b>Payment Verification Failed</b>\n\n` +
-      `We could not verify your recent payment screenshot.${reasonBlock}\n\n` +
-      `Please tap <b>💳 Subscribe / Renew</b> or send a clearer payment screenshot in this chat.`
     );
   },
 

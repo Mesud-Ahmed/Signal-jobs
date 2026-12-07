@@ -20,8 +20,6 @@ import {
   handlePause,
   handleResume,
   handleHelp,
-  handleSubscribe,
-  handlePaymentScreenshot,
   handleCallbackQuery,
 } from "@/services/telegram/handlers";
 
@@ -87,20 +85,6 @@ async function processUpdate(update: any) {
 
     if (!from) return;
 
-    // Handle uploaded payment screenshot (photo or image document)
-    if (Array.isArray(msg.photo) && msg.photo.length > 0) {
-      const largestPhoto = msg.photo[msg.photo.length - 1];
-      if (largestPhoto?.file_id) {
-        await handlePaymentScreenshot(chatId, from, largestPhoto.file_id, msg.caption);
-      }
-      return;
-    }
-
-    if (msg.document?.file_id && msg.document?.mime_type?.startsWith("image/")) {
-      await handlePaymentScreenshot(chatId, from, msg.document.file_id, msg.caption);
-      return;
-    }
-
     const command = text.split(" ")[0].toLowerCase().split("@")[0];
 
     switch (command) {
@@ -118,9 +102,6 @@ async function processUpdate(update: any) {
         break;
       case "/notifications":
         await handleNotifications(chatId, from);
-        break;
-      case "/subscribe":
-        await handleSubscribe(chatId, from);
         break;
       case "/pause":
         await handlePause(chatId, from);

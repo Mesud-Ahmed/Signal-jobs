@@ -28,20 +28,16 @@ model User {
   telegramUsername    String?
   firstName           String?
   lastName            String?
-  isActive            Boolean   @default(true)
-  notificationsPaused Boolean   @default(false)
-  trialEndsAt         DateTime?
-  subscriptionEndsAt  DateTime?
-  expiryNoticeSentAt  DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  isActive            Boolean  @default(true)
+  notificationsPaused Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   preference    UserPreference?
   notifications Notification[]
   savedJobs     SavedJob[]
   ignoredJobs   IgnoredJob[]
   interactions  UserJobInteraction[]
-  payments      PaymentSubmission[]
 
   @@index([isActive, notificationsPaused])
 }
@@ -182,21 +178,4 @@ model AdminLog {
 
   @@index([adminId])
   @@index([createdAt])
-}
-
-model PaymentSubmission {
-  id              String    @id @default(cuid())
-  userId          String
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  telegramFileId  String
-  amount          Int
-  caption         String?
-  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED
-  rejectionReason String?
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  createdAt       DateTime  @default(now())
-
-  @@index([status, createdAt])
-  @@index([userId])
 }

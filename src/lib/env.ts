@@ -37,12 +37,6 @@ const envSchema = z
     ADMIN_PASSWORD: z.string().optional(),
     ADMIN_SESSION_SECRET: z.string().optional(),
     NEXT_PUBLIC_APP_URL: z.string().default("http://localhost:3000"),
-    SUBSCRIPTION_PRICE_ETB: z.coerce.number().int().positive().default(150),
-    FREE_TRIAL_DAYS: z.coerce.number().int().positive().default(7),
-    TELEBIRR_ACCOUNT_NUMBER: z.string().default(""),
-    TELEBIRR_ACCOUNT_NAME: z.string().default(""),
-    CBE_ACCOUNT_NUMBER: z.string().default(""),
-    CBE_ACCOUNT_NAME: z.string().default(""),
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   })
   .superRefine((data, ctx) => {
